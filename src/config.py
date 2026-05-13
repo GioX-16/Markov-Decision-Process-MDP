@@ -1,32 +1,46 @@
-GRID_SIZE = 8
-CELL_SIZE = 70
-GRID_OFFSET_X = 30
-GRID_OFFSET_Y = 30
-PANEL_WIDTH = 230
-GAP = 20
-WINDOW_WIDTH = GRID_OFFSET_X + GRID_SIZE * CELL_SIZE + GAP + PANEL_WIDTH + 20
-WINDOW_HEIGHT = GRID_OFFSET_Y + GRID_SIZE * CELL_SIZE + GRID_OFFSET_Y
+import math
 
-BG_COLOR = (22, 22, 30)
-PANEL_COLOR = (30, 30, 40)
-PANEL_BORDER = (55, 55, 65)
-EMPTY_CELL = (240, 240, 245)
-OBSTACLE_COLOR = (50, 50, 60)
-OBSTACLE_BORDER = (40, 40, 50)
-GOAL_COLOR = (76, 175, 80)
-GOAL_GLOW = (100, 220, 100)
-ROBOT_COLOR = (244, 67, 54)
-ROBOT_INNER = (255, 220, 220)
-ROBOT_EYE = (255, 255, 255)
-ROBOT_PUPIL = (30, 30, 30)
-GRID_LINE = (55, 55, 65)
-ARROW_COLOR = (50, 50, 60)
-TEXT_COLOR = (220, 220, 230)
-DIM_TEXT = (140, 140, 155)
-TITLE_COLOR = (100, 181, 246)
-SUCCESS_COLOR = (76, 175, 80)
-WARNING_COLOR = (255, 193, 7)
-PANEL_START_X = GRID_OFFSET_X + GRID_SIZE * CELL_SIZE + GAP
+GRID_SIZE = 8
+CELL_SIZE = 72
+GRID_OFFSET_X = 36
+GRID_OFFSET_Y = 36
+PANEL_WIDTH = 280
+GAP = 24
+GRID_PIXELS = GRID_SIZE * CELL_SIZE
+WINDOW_WIDTH = GRID_OFFSET_X + GRID_PIXELS + GAP + PANEL_WIDTH + 24
+WINDOW_HEIGHT = GRID_OFFSET_Y + GRID_PIXELS + GRID_OFFSET_Y
+PANEL_START_X = GRID_OFFSET_X + GRID_PIXELS + GAP
+
+BG_COLOR = (10, 10, 20)
+PANEL_COLOR = (16, 16, 30)
+PANEL_BORDER = (40, 40, 65)
+FLOOR_COLOR = (18, 20, 32)
+FLOOR_GRID = (28, 30, 48)
+FLOOR_GRID_BRIGHT = (38, 42, 65)
+OBSTACLE_TOP = (55, 58, 75)
+OBSTACLE_LEFT = (40, 42, 58)
+OBSTACLE_RIGHT = (30, 32, 45)
+OBSTACLE_INNER = (65, 68, 88)
+GOAL_COLOR = (0, 255, 136)
+GOAL_GLOW = (0, 200, 100)
+GOAL_RING = (0, 255, 136, 60)
+START_GLOW = (0, 150, 255)
+START_COLOR = (0, 120, 255)
+
+ROBOT_BODY = (0, 200, 255)
+ROBOT_BODY_DARK = (0, 150, 200)
+ROBOT_ACCENT = (0, 255, 255)
+ROBOT_SENSOR = (255, 100, 100)
+ROBOT_WHEEL = (30, 35, 50)
+ROBOT_GLOW = (0, 180, 255, 40)
+TEXT_COLOR = (210, 215, 230)
+DIM_TEXT = (120, 125, 150)
+TITLE_COLOR = (0, 200, 255)
+SUCCESS_COLOR = (0, 255, 136)
+WARNING_COLOR = (255, 200, 50)
+CHART_LINE = (0, 200, 255)
+CHART_FILL = (0, 200, 255, 30)
+CHART_GRID = (30, 32, 50)
 
 OBSTACLES = {
     (1, 1), (2, 1), (3, 1),
@@ -43,12 +57,35 @@ GOAL_REWARD = 10.0
 OBSTACLE_PENALTY = -5.0
 
 FPS = 60
-ANIM_DURATION = 0.25
-FONT_NAME = None
+ANIM_DURATION = 0.28
+MAX_PARTICLES = 200
+CHART_HEIGHT = 80
+CHART_WIDTH = PANEL_WIDTH - 30
 
-ACTIONS_MAP = {
-    (1, 0): 'down',
-    (-1, 0): 'up',
-    (0, 1): 'right',
-    (0, -1): 'left',
-}
+
+def lerp_color(c1, c2, t):
+    return tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
+
+
+def hsv_to_rgb(h, s, v):
+    h = h % 1.0
+    hi = int(h * 6)
+    f = h * 6 - hi
+    p = v * (1 - s)
+    q = v * (1 - f * s)
+    t = v * (1 - (1 - f) * s)
+    r, g, b = {
+        0: (v, t, p), 1: (q, v, p), 2: (p, v, t),
+        3: (p, q, v), 4: (t, p, v), 5: (v, p, q),
+    }[hi]
+    return (int(r * 255), int(g * 255), int(b * 255))
+
+
+def value_to_color(value, vmin, vmax):
+    if vmax == vmin:
+        t = 0.0
+    else:
+        t = (value - vmin) / (vmax - vmin)
+    t = max(0.0, min(1.0, t))
+    hue = 0.6 - t * 0.6
+    return hsv_to_rgb(hue, 0.7, 0.7 + t * 0.3)
