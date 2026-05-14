@@ -79,6 +79,8 @@ class Visualizer:
         self.playing = False
         self.show_policy = True
         self.show_values = True
+        self.showing_report = False
+        self.report_scroll = 0
         self.delay = 40
         self.vmin = 0.0
         self.vmax = 0.0
@@ -423,12 +425,36 @@ class Visualizer:
         if len(path) < 2:
             return
         points = [self._cell_center(p) for p in path]
+        actions = self.robot.action_history
+
         for i in range(len(points) - 1):
             t = i / max(1, len(points) - 2)
             alpha = int(80 + 175 * t)
             width = max(1, int(3 * t))
             pygame.draw.line(self.screen, (*SUCCESS_COLOR, alpha),
                              points[i], points[i + 1], width)
+
+            mid = ((points[i][0] + points[i + 1][0]) // 2,
+                   (points[i][1] + points[i + 1][1]) // 2)
+
+            if i < len(actions):
+                a = actions[i]
+                action_text = a['intended'][:3].upper()
+
+                action_label = self.font_tiny.render(
+                    f"{a['step']}:{action_text}", True, (200, 230, 255))
+                label_r = action_label.get_rect(center=(mid[0], mid[1] - 8))
+                bg = pygame.Rect(label_r.x - 2, label_r.y - 1,
+                                 label_r.w + 4, label_r.h + 2)
+                pygame.draw.rect(self.screen, (10, 10, 20, 180), bg,
+                                 border_radius=3)
+                pygame.draw.rect(self.screen, (40, 45, 70), bg, 1,
+                                 border_radius=3)
+                self.screen.blit(action_label, label_r)
+
+            step_dot_r = max(3, int(6 * t + 2))
+            dot_color = (100, 200, 255) if i % 2 == 0 else (80, 180, 220)
+            pygame.draw.circle(self.screen, dot_color, points[i], step_dot_r)
 
     # ── Convergence chart ─────────────────────────────────────
 
@@ -586,11 +612,12 @@ class Visualizer:
             self.screen.blit(ch, (px, start_y))
             y2 = start_y + 22
             controls = [
-                ("SPACE", "Play / Pause"),
+                ("SPACE", "Play / Close report"),
                 ("RIGHT", "Step"),
                 ("R", "Reset"),
                 ("TAB", "Switch mode"),
                 ("V", "Toggle policy"),
+                ("↑↓", "Scroll report"),
                 ("+/-", "Speed"),
             ]
             for key, desc in controls:
@@ -634,9 +661,10 @@ class Visualizer:
     def _step_execution(self):
         if self.robot.done:
             self.playing = False
+            self.showing_report = True
             return
         prev = self.robot.position
-        self.robot.act_with_policy(self.solver.policy)
+        intended, actual = self.robot.act_with_policy(self.solver.policy)
         if prev != self.robot.position:
             self.robot_from = prev
             self.robot_to = self.robot.position
@@ -648,6 +676,7 @@ class Visualizer:
                 self._spawn_goal_burst(self.robot.position)
                 self.celebration_active = True
                 self.celebration_timer = 2.0
+                self.showing_report = True
 
     def _update_facing(self, fr, to):
         dr = (to[0] - fr[0], to[1] - fr[1])
@@ -660,7 +689,17 @@ class Visualizer:
 
     def _handle_key(self, key):
         if key == pygame.K_SPACE:
-            self.playing = not self.playing
+            if self.showing_report:
+                self.showing_report = False
+            else:
+                self.playing = not self.playing
+        elif key == pygame.K_UP:
+            if self.showing_report:
+                self.report_scroll = max(0, self.report_scroll - 1)
+        elif key == pygame.K_DOWN:
+            if self.showing_report:
+                max_scroll = max(0, len(self.robot.action_history) - 8)
+                self.report_scroll = min(max_scroll, self.report_scroll + 1)
         elif key == pygame.K_RIGHT:
             if self.mode == 'learning':
                 self._step_learning()
@@ -675,6 +714,8 @@ class Visualizer:
             self.vmin = self.vmax = 0.0
             self.particles.clear()
             self.celebration_active = False
+            self.showing_report = False
+            self.report_scroll = 0
             self._clear_cache()
         elif key == pygame.K_v:
             self.show_policy = not self.show_policy
@@ -689,6 +730,123 @@ class Visualizer:
             self.delay = max(10, self.delay - 10)
         elif key == pygame.K_MINUS:
             self.delay = min(500, self.delay + 10)
+
+    # ── Report ─────────────────────────────────────────────────
+
+    def _draw_report(self):
+        if not self.showing_report or not self.robot.done:
+            return
+
+        w, h = 520, 460
+        x = (WINDOW_WIDTH - w) // 2
+        y = (WINDOW_HEIGHT - h) // 2
+
+        overlay = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 160))
+        self.screen.blit(overlay, (0, 0))
+
+        bg = pygame.Rect(x, y, w, h)
+        pygame.draw.rect(self.screen, (14, 14, 28), bg, border_radius=10)
+        pygame.draw.rect(self.screen, (50, 55, 80), bg, 2, border_radius=10)
+
+        cx = x + 20
+        cy = y + 16
+
+        title = self.font_large.render("ROBOT REPORT", True, SUCCESS_COLOR)
+        self.screen.blit(title, (cx, cy))
+        cy += 30
+
+        pygame.draw.line(self.screen, (40, 44, 66),
+                         (cx, cy), (x + w - 20, cy), 1)
+        cy += 14
+
+        # ── Stats ──
+        stats_label = self.font_medium.render("STATS", True, TITLE_COLOR)
+        self.screen.blit(stats_label, (cx, cy))
+        cy += 24
+
+        stats_data = [
+            ("Total Steps", f"{self.robot.steps_taken}"),
+            ("Total Reward", f"{self.robot.total_reward:.2f}"),
+            ("Start", f"{self.env.start}"),
+            ("Goal", f"{self.env.goal}"),
+        ]
+        for label, value in stats_data:
+            lb = self.font_small.render(f"  {label}:", True, DIM_TEXT)
+            vl = self.font_small.render(value, True, TEXT_COLOR)
+            self.screen.blit(lb, (cx, cy))
+            self.screen.blit(vl, (cx + 130, cy))
+            cy += 20
+        cy += 6
+
+        # ── Action sequence (scrollable) ──
+        seq_label = self.font_medium.render("MOVEMENT SEQUENCE", True, TITLE_COLOR)
+        self.screen.blit(seq_label, (cx, cy))
+        cy += 24
+
+        actions = self.robot.action_history
+        max_visible = 8
+        start_idx = self.report_scroll
+        visible = actions[start_idx:start_idx + max_visible]
+
+        if len(actions) > max_visible:
+            scroll_info = self.font_tiny.render(
+                f"Showing {start_idx + 1}–{start_idx + len(visible)} of {len(actions)}  (↑↓ scroll)",
+                True, DIM_TEXT)
+            self.screen.blit(scroll_info, (cx + 200, cy - 20))
+
+        seq_x = cx
+        seq_y = cy
+        col_w = (w - 60) // 2
+
+        for idx, a in enumerate(visible):
+            real_idx = start_idx + idx
+            even = idx % 2 == 0
+
+            col = 0 if even else 1
+            row = idx // 2
+            sx = seq_x + col * col_w
+            sy = seq_y + row * 26
+
+            if row >= 4:
+                break
+
+            step_text = self.font_tiny.render(
+                f"#{a['step']:2d}  {str(a['from']):>6} → {str(a['to']):<6}  {a['intended'][:3].upper():>4}",
+                True, TEXT_COLOR)
+            self.screen.blit(step_text, (sx + 4, sy))
+        cy += min(len(visible), 8) * 13 + 6
+
+        # ── Legend ──
+        cy = max(cy, y + h - 140)
+        pygame.draw.line(self.screen, (40, 44, 66),
+                         (cx, cy), (x + w - 20, cy), 1)
+        cy += 12
+
+        leg_label = self.font_medium.render("LEGEND", True, TITLE_COLOR)
+        self.screen.blit(leg_label, (cx, cy))
+        cy += 22
+
+        legend_items = [
+            ("  ➤ Arrows",
+             "Optimal policy π(s) — best action to take from each cell to maximize long-term reward"),
+            ("  ■ Colors",
+             "State value V(s) — expected total discounted reward starting from that cell. Blue=low, Red=high"),
+            ("  ● Numbered path",
+             "Each step shows step# and action taken (e.g. 3:RIGHT). Green trail = path traveled"),
+        ]
+        for icon, desc in legend_items:
+            lbl = self.font_tiny.render(icon, True, SUCCESS_COLOR)
+            dsc = self.font_tiny.render(desc, True, DIM_TEXT)
+            self.screen.blit(lbl, (cx + 4, cy))
+            self.screen.blit(dsc, (cx + 110, cy))
+            cy += 16
+
+        cy = y + h - 30
+        close = self.font_small.render("Press SPACE to close  ·  R to reset  ·  ↑↓ to scroll",
+                                       True, DIM_TEXT)
+        cr = close.get_rect(center=(x + w // 2, cy))
+        self.screen.blit(close, cr)
 
     # ── Main loop ─────────────────────────────────────────────
 
@@ -767,6 +925,9 @@ class Visualizer:
             self._draw_particles()
             self._draw_robot()
             self._draw_panel()
+
+            if self.showing_report:
+                self._draw_report()
 
             pygame.display.flip()
 
