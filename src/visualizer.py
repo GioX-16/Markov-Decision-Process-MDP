@@ -63,8 +63,7 @@ class Visualizer:
         pygame.init()
         pygame.font.init()
         self.screen = pygame.display.set_mode(
-            (WINDOW_WIDTH, WINDOW_HEIGHT),
-            pygame.HWSURFACE | pygame.DOUBLEBUF
+            (WINDOW_WIDTH, WINDOW_HEIGHT)
         )
         pygame.display.set_caption("GridWorld MDP — Robot Simulation")
 

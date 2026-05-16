@@ -14,4 +14,15 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        import traceback
+        with open("error_log.txt", "w") as f:
+            f.write(traceback.format_exc())
+        print("OCURRIÓ UN ERROR:")
+        print(traceback.format_exc())
+        input("Presiona Enter para salir...")
+    except SystemExit as e:
+        print(f"El programa intentó cerrarse con código: {e}")
+        input("Presiona Enter para salir...")

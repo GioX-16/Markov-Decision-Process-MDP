@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "C:\Users\Geovanny Sandino\Desktop\GX\PROJECTS\Markov-Decision-Process-MDP\test_run.py", line 5, in <module>
+    import src.main as m
+  File "C:\Users\Geovanny Sandino\Desktop\GX\PROJECTS\Markov-Decision-Process-MDP\src\main.py", line 1, in <module>
+    from environment import GridWorld
+ModuleNotFoundError: No module named 'environment'
